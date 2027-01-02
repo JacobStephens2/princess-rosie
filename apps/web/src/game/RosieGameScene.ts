@@ -49,11 +49,14 @@ import {
 } from "./content";
 import {
   calculateSceneryLayerOffset,
+  STAGE_TOP,
+  COURSE_WIDTH as PLACE_COURSE_WIDTH,
   getPlaceLayers,
   getAllPlaceLayers,
   type SceneryLayer,
   type SceneryLayerDepth,
 } from "../domain/scenery";
+import { PlaceIllustration } from "./PlaceIllustration";
 import { WingPuppet, WING_PUPPET_TEXTURES } from "./WingPuppet";
 import {
   WORLD_HEIGHT,
@@ -64,7 +67,6 @@ import {
 
 const VIEW_WIDTH = WORLD_WIDTH;
 const VIEW_HEIGHT = WORLD_HEIGHT;
-const PLACE_COURSE_WIDTH = DEFAULT_RUNNER_CONFIG.courseLength + 1100;
 
 const GUEST_ORIGIN_Y: Record<FamilyGuest, number> = {
   Mom: 448 / 504,
@@ -74,12 +76,6 @@ const GUEST_ORIGIN_Y: Record<FamilyGuest, number> = {
   Aunt: 467 / 504,
   Uncle: 470 / 504,
   Beasley: 405 / 504,
-};
-
-const SCENERY_LAYER_DEPTHS: Record<SceneryLayerDepth, number> = {
-  far: -30,
-  middle: -20,
-  near: -10,
 };
 
 interface CutoutConfig {
@@ -166,13 +162,6 @@ const SPRINGBOARD_CUTOUTS: Partial<Record<SpringboardType, CutoutConfig>> = {
   },
 };
 
-interface ActiveSceneryLayer {
-  layer: SceneryLayer;
-  container: Phaser.GameObjects.Container;
-  image?: Phaser.GameObjects.Image;
-  pieceImages: Phaser.GameObjects.Image[];
-}
-
 type LandscapeDrawer = (graphics: Phaser.GameObjects.Graphics, start: number) => void;
 
 
@@ -209,8 +198,7 @@ export class RosieGameScene extends Phaser.Scene {
   private readonly currentSpringboardContainers = new Map<string, Phaser.GameObjects.Container>();
   private currentSparkles: StarSparkle[] = [];
   private readonly currentSparkleContainers = new Map<string, Phaser.GameObjects.Container>();
-  private currentPlaceIllustration?: Phaser.GameObjects.Image;
-  private activeSceneryLayers: ActiveSceneryLayer[] = [];
+  private illustration?: PlaceIllustration;
   private currentPlaceText?: Phaser.GameObjects.Text;
   private currentArchwayContainer?: Phaser.GameObjects.Container;
   private currentGuestContainer?: Phaser.GameObjects.Container;
@@ -365,7 +353,6 @@ export class RosieGameScene extends Phaser.Scene {
     }
 
     this.player.update(deltaSeconds, this.runnerState);
-    this.updateSceneryLayers();
 
     const stop = STOP_STORIES[this.nextStop];
     if (stop && !this.runnerState.arrivedAtArchway) {
@@ -495,11 +482,9 @@ export class RosieGameScene extends Phaser.Scene {
   }
 
   getPlaceIllustrationDisplaySize(): { width: number; height: number } | undefined {
-    if (!this.currentPlaceIllustration) return undefined;
-    return {
-      width: this.currentPlaceIllustration.displayWidth,
-      height: this.currentPlaceIllustration.displayHeight,
-    };
+    const painting = this.illustration?.panorama;
+    if (!painting) return undefined;
+    return { width: painting.displayWidth, height: painting.displayHeight };
   }
 
   getPlaceLayers(place: StarStop): readonly SceneryLayer[];
@@ -515,10 +500,9 @@ export class RosieGameScene extends Phaser.Scene {
   }
 
   getActiveSceneryLayers(): readonly { depth: SceneryLayerDepth; depthFactor: number; x: number }[] {
-    return this.activeSceneryLayers.map((a) => ({
-      depth: a.layer.depth,
-      depthFactor: a.layer.depthFactor,
-      x: a.container.x,
+    const left = this.cameras.main.worldView.x;
+    return (this.illustration?.layers ?? []).map(({ depth, depthFactor }) => ({
+      depth, depthFactor, x: -calculateSceneryLayerOffset(left, depthFactor),
     }));
   }
 
@@ -571,7 +555,15 @@ export class RosieGameScene extends Phaser.Scene {
     if (this.player) {
       camera.startFollow(this.player, true, 0.08, 0.08, layout.followOffsetX, 0);
     }
-    camera.setBounds(0, 0, PLACE_COURSE_WIDTH, VIEW_HEIGHT);
+    camera.setBounds(0, STAGE_TOP, PLACE_COURSE_WIDTH, VIEW_HEIGHT);
+    this.illustration?.align(layout);
+    if (this.currentPlaceText) {
+      const portrait = layout.mode === "portrait-window";
+      const hudHeight = portrait ? 172 : layout.width < 1000 ? 122 : 69;
+      const y = Math.max(portrait ? 204 : 148, hudHeight / layout.cameraZoom);
+      this.currentPlaceText.setScale(portrait ? Math.min(.8, layout.visibleWorldWidth / 410) : 1);
+      this.currentPlaceText.setPosition(layout.width / 2, STAGE_TOP + y);
+    }
   }
 
   getStageLayout(): StorybookStageLayout {
@@ -734,15 +726,10 @@ export class RosieGameScene extends Phaser.Scene {
   }
 
   private cleanupCurrentPlace(): void {
-    for (const active of this.activeSceneryLayers) {
-      active.container.destroy();
-    }
-    this.activeSceneryLayers = [];
-    if (this.currentPlaceIllustration) {
-      this.currentPlaceIllustration.destroy();
-      this.currentPlaceIllustration = undefined;
-    }
+    this.illustration?.destroy();
+    this.illustration = undefined;
     if (this.currentPlaceText) {
+      this.tweens.killTweensOf(this.currentPlaceText);
       this.currentPlaceText.destroy();
       this.currentPlaceText = undefined;
     }
@@ -792,13 +779,6 @@ export class RosieGameScene extends Phaser.Scene {
     this.archwayContainers.clear();
   }
 
-  private updateSceneryLayers(): void {
-    for (const active of this.activeSceneryLayers) {
-      const offset = calculateSceneryLayerOffset(this.runnerState.x, active.layer.depthFactor);
-      active.container.x = -offset;
-    }
-  }
-
   private buildPlace(stop: StopStory): void {
     this.cleanupCurrentPlace();
 
@@ -807,79 +787,23 @@ export class RosieGameScene extends Phaser.Scene {
 
     // 1. Fallback background if place illustration is absent
     const backgrounds = this.add.graphics().setDepth(-35);
-    backgrounds.fillStyle(stop.sky, 1).fillRect(0, 0, PLACE_COURSE_WIDTH, VIEW_HEIGHT);
+    backgrounds.fillStyle(stop.sky, 1).fillRect(0, STAGE_TOP, PLACE_COURSE_WIDTH, VIEW_HEIGHT);
     this.drawClouds(backgrounds, 0, stopIndex);
     this.drawLandscape(backgrounds, 0, stop);
     this.currentBackgroundGraphics = backgrounds;
 
-    // 2. Scenery Layers rendered in depth order beneath all interactive elements.
-    // Far layer (depth -30) initially renders the place's approved painting with depth factor 0.
-    // Middle (depth -20) and Near (depth -10) render any declared Set Pieces with depth factors.
-    const sceneryLayers = stop.layers ?? getPlaceLayers(stop.id);
-    for (const layer of sceneryLayers) {
-      const depth = SCENERY_LAYER_DEPTHS[layer.depth];
-      const container = this.add.container(0, 0).setDepth(depth).setScrollFactor(0);
-      let layerImage: Phaser.GameObjects.Image | undefined;
-      const pieceImages: Phaser.GameObjects.Image[] = [];
-
-      if (layer.paintingAssetId) {
-        const textureKey = this.textures.exists(`place-illustration-${stop.id}`)
-          ? `place-illustration-${stop.id}`
-          : layer.paintingAssetId;
-        if (this.textures.exists(textureKey)) {
-          layerImage = this.add
-            .image(0, 0, textureKey)
-            .setOrigin(0, 0);
-          if (layer.depthFactor === 0) {
-            layerImage.setDisplaySize(VIEW_WIDTH, VIEW_HEIGHT);
-          } else {
-            const neededWidth = VIEW_WIDTH + Math.ceil(DEFAULT_RUNNER_CONFIG.courseLength * layer.depthFactor);
-            const naturalWidth = Math.round(layerImage.width * (VIEW_HEIGHT / layerImage.height));
-            const displayWidth = Math.max(VIEW_WIDTH, naturalWidth, neededWidth);
-            layerImage.setDisplaySize(displayWidth, VIEW_HEIGHT);
-          }
-          container.add(layerImage);
-
-          if (layer.depth === "far") {
-            this.currentPlaceIllustration = layerImage;
-          }
-        }
-      }
-
-      if (Array.isArray(layer.setPieces)) {
-        for (const piece of layer.setPieces) {
-          if (this.textures.exists(piece.assetId)) {
-            const pieceImage = this.add
-              .image(piece.positionAlongCourse, DEFAULT_RUNNER_CONFIG.groundY, piece.assetId)
-              .setOrigin(0.5, piece.groundAnchor);
-            container.add(pieceImage);
-            pieceImages.push(pieceImage);
-          }
-        }
-      }
-
-      const offset = calculateSceneryLayerOffset(this.runnerState.x, layer.depthFactor);
-      container.x = -offset;
-
-      this.activeSceneryLayers.push({
-        layer,
-        container,
-        image: layerImage,
-        pieceImages,
-      });
-    }
-
-    // 3. Place name text along Storybook Ground at start of place
+    this.illustration = new PlaceIllustration(this, stop.layers);
     this.currentPlaceText = this.add
-      .text(430, 118, stop.place, {
+      .text(0, 0, stop.place, {
         fontFamily: "Georgia, serif",
         fontSize: "34px",
         color: "#ffffff",
         stroke: "#7d4670",
         strokeThickness: 7,
       })
-      .setDepth(-5)
-      .setAlpha(0.92);
+      .setOrigin(.5, 0).setScrollFactor(0, 1)
+      .setDepth(-5).setAlpha(.92);
+    this.tweens.add({ targets: this.currentPlaceText, delay: 2450, duration: 700, alpha: 0 });
 
     // 4. Rainbow Archway
     this.archways.set(stop.id, archway);

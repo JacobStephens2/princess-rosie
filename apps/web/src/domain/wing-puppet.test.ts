@@ -8,8 +8,28 @@ import {
   BACK_WING_PIVOT,
   getWingAttachmentOffset,
   getPuppetAnimationName,
+  hoofTarget,
+  STRIDE_LENGTH,
 } from "./wing-puppet";
 import { createRunnerState } from "./gallop-and-flutter";
+
+test("a planted hoof stays on the same stone as Stella moves forward", () => {
+  const first = hoofTarget("nearFore", .5, 0);
+  const later = hoofTarget("nearFore", .7, 0);
+  expect(first.y).toBeCloseTo(BODY_ORIGIN.y * PUPPET_DIMENSIONS.height);
+  expect(later.y).toBe(first.y);
+  expect((first.x - later.x) * PUPPET_BASE_SCALE).toBeCloseTo(.2 * STRIDE_LENGTH);
+});
+
+test("all four hooves tuck in the air and return to a continuous stride", () => {
+  for (const leg of ["nearFore", "farFore", "nearHind", "farHind"] as const) {
+    const start = hoofTarget(leg, 0, 0);
+    expect(hoofTarget(leg, 1, 0).x).toBeCloseTo(start.x);
+    expect(hoofTarget(leg, 1, 0).y).toBeCloseTo(start.y);
+    expect(hoofTarget(leg, .25, 1)).toEqual(hoofTarget(leg, .75, 1));
+    expect(hoofTarget(leg, .25, 1).y).toBeLessThan(BODY_ORIGIN.y * PUPPET_DIMENSIONS.height - 10);
+  }
+});
 
 describe("wing-puppet piece and draw-order configuration", () => {
   test("draw order is strictly back wing, body, front wing", () => {

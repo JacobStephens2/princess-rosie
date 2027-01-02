@@ -1140,10 +1140,12 @@ test("realized places declare three Scenery Layers with distinct factors and far
   expect(gardenLayers[0]?.paintingAssetId).toBe("garden.far-layer");
   expect(gardenLayers[1]?.depth).toBe("middle");
   expect(gardenLayers[1]?.depthFactor).toBe(0.5);
-  expect(gardenLayers[1]?.setPieces.length).toBeGreaterThanOrEqual(5);
+  expect(gardenLayers[1]?.setPieces.map(p => p.assetId)).toEqual(["shared.cloud-bank"]);
   expect(gardenLayers[2]?.depth).toBe("near");
   expect(gardenLayers[2]?.depthFactor).toBe(1.0);
-  expect(gardenLayers[2]?.setPieces.length).toBeGreaterThanOrEqual(3);
+  expect(gardenLayers[2]?.setPieces.map(p => p.assetId)).toEqual([
+    "garden.arch-cluster", "garden.terrace-edge", "garden.border-strip", "garden.rose-bush-cluster",
+  ]);
 
   // Verify Zélie's Lacewood has distinct factors 0.2, 0.5, 1.0
   const lacewoodLayers = allPlacesLayers.lacewood;
@@ -1255,7 +1257,10 @@ test("realized places declare three Scenery Layers with distinct factors and far
   expect(displaySize?.height).toBe(720);
 
   // 5. Advance runner and verify far layer moves slower than near layer during flight
-  await page.waitForTimeout(600);
+  // The camera initially holds at the left edge while Stella comes into view.
+  await expect.poll(() => page.evaluate(() =>
+    window.__ROSIE_RUNNER__?.getActiveSceneryLayers?.().find(l => l.depth === "near")?.x
+  )).toBeLessThan(-10);
   const snapshot = await page.evaluate(() => ({
     runnerState: window.__ROSIE_RUNNER__?.getState?.(),
     activeLayers: window.__ROSIE_RUNNER__?.getActiveSceneryLayers?.(),
@@ -1278,10 +1283,9 @@ test("realized places declare three Scenery Layers with distinct factors and far
   expect(Math.abs(farLayer!.x)).toBeLessThan(Math.abs(middleLayer!.x));
   expect(Math.abs(middleLayer!.x)).toBeLessThan(Math.abs(nearLayer!.x));
 
-  // Verify proportional offsets match runner position
-  expect(Math.abs(farLayer!.x)).toBeCloseTo(snapshot.runnerState!.x * 0.2, 0);
-  expect(Math.abs(middleLayer!.x)).toBeCloseTo(snapshot.runnerState!.x * 0.5, 0);
-  expect(Math.abs(nearLayer!.x)).toBeCloseTo(snapshot.runnerState!.x * 1.0, 0);
+  // The path is locked to the moving camera, with slower scenery behind it.
+  expect(farLayer!.x).toBeCloseTo(nearLayer!.x * .2);
+  expect(middleLayer!.x).toBeCloseTo(nearLayer!.x * .5);
 });
 
 

@@ -164,7 +164,7 @@ h1 span { display: block; margin-top: 10px; color: var(--lavender); font-size: .
   inset: 0;
   width: 100%;
   height: 100%;
-  background: #8bd9f4;
+  background: linear-gradient(#5388bb, #a6def3 52%, #6f8640 76%, #463223);
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -187,8 +187,7 @@ html[data-stage-mode="portrait-window"] .game {
   display: block;
   width: 100% !important;
   height: 100% !important;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: crisp-edges;
+  image-rendering: auto;
 }
 
 .game-hud {
@@ -425,6 +424,14 @@ html[data-stage-mode="portrait-window"] .game {
 
 .game-shell:not([hidden]) .flight-hint {
   animation: hint-fade 8s 2s both;
+}
+
+@media (min-width: 1000px) and (orientation: landscape) {
+  .flight-hint {
+    inset: auto max(18px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto;
+    transform: none;
+    padding: 8px 12px;
+  }
 }
 
 .flight-hint span { display: inline-grid; place-items: center; width: 28px; height: 28px; margin-right: 5px; color: white; background: var(--pink); border-radius: 50%; }
@@ -1052,9 +1059,10 @@ html[data-stage-mode="portrait-window"] .game {
 @keyframes hint-fade { 0%,70% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
 
 html[data-stage-mode="portrait-window"] .game-hud {
-  grid-template-columns: 1fr;
+  grid-template-columns: 1fr 1fr;
   justify-items: center;
-  gap: 6px;
+  align-items: center;
+  gap: 8px 2px;
 }
 
 html[data-stage-mode="portrait-window"] .game-hud__left {
@@ -1067,6 +1075,8 @@ html[data-stage-mode="portrait-window"] .game-hud .grown-up-corner-button {
 }
 
 html[data-stage-mode="portrait-window"] .star-tracker {
+  grid-column: 1 / -1;
+  grid-row: 1;
   padding: 6px 10px;
   gap: 4px;
 }
@@ -1076,7 +1086,9 @@ html[data-stage-mode="portrait-window"] .star {
 }
 
 html[data-stage-mode="portrait-window"] .flight-hint {
-  top: max(148px, calc(env(safe-area-inset-top) + 132px));
+  width: max-content;
+  top: max(126px, calc(env(safe-area-inset-top) + 110px));
+  padding: 6px 12px;
 }
 
 html[data-stage-mode="portrait-window"] .storybook__card {

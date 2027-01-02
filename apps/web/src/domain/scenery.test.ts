@@ -2,6 +2,9 @@ import { describe, expect, test } from "vitest";
 import { STAR_STOPS, type StarStop } from "./journey";
 import {
   calculateSceneryLayerOffset,
+  COURSE_WIDTH,
+  STAGE_BOTTOM,
+  stripCenters,
   createPlaceScenery,
   getPlaceScenery,
   getPlaceLayers,
@@ -88,18 +91,34 @@ describe("Place Scenery data declaration", () => {
 
     expect(middle?.depth).toBe("middle");
     expect(middle?.depthFactor).toBe(0.5);
-    expect(middle?.setPieces).toHaveLength(5);
-    const middleAssetIds = middle!.setPieces.map((p) => p.assetId);
-    expect(new Set(middleAssetIds).size).toBe(middleAssetIds.length);
-    const archCluster = middle?.setPieces.find((p) => p.assetId === "garden.arch-cluster");
-    expect(archCluster).toBeDefined();
-    expect(archCluster?.positionAlongCourse).toBe(2890);
+    expect(middle?.setPieces.map(p => p.assetId)).toEqual(["shared.cloud-bank"]);
 
     expect(near?.depth).toBe("near");
     expect(near?.depthFactor).toBe(1.0);
-    expect(near?.setPieces).toHaveLength(3);
+    expect(near?.setPieces).toHaveLength(4);
+    const arches = near?.setPieces.find(p => p.assetId === "garden.arch-cluster");
+    expect(arches?.placements?.map(p => p.x)).toEqual([765, 2210, 3670]);
     const nearAssetIds = near!.setPieces.map((p) => p.assetId);
     expect(new Set(nearAssetIds).size).toBe(nearAssetIds.length);
+  });
+
+  test("Storybook Ground reaches below the Stage from the first step to the far camera bound", () => {
+    for (const place of STAR_STOPS) {
+      const near = getPlaceScenery(place).layers[2]!;
+      const ground = near.setPieces.flatMap(piece => piece.placements ?? [])
+        .filter(p => p.trim !== undefined && !p.foreground);
+      expect(ground, place).toHaveLength(1);
+      const p = ground[0]!;
+      expect(p.bottom).toBeGreaterThan(STAGE_BOTTOM);
+      expect(p.speed ?? near.depthFactor).toBe(1);
+      const tileWidth = ((place === "garden" ? 514 : 1080) - 2 * p.trim!) * p.scale;
+      const centers = stripCenters(tileWidth, 1);
+      expect(centers[0]! - tileWidth / 2).toBeLessThan(0);
+      expect(centers.at(-1)! + tileWidth / 2).toBeGreaterThanOrEqual(COURSE_WIDTH);
+      for (let i = 1; i < centers.length; i++) {
+        expect(centers[i]! - centers[i - 1]!).toBeLessThan(tileWidth);
+      }
+    }
   });
 
   test("Zélie's Lacewood declares three Scenery Layers with distinct factors and authored Set Pieces", () => {

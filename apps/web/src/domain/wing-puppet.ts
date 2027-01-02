@@ -237,3 +237,30 @@ export function updatePuppetKinematics(
     previousVelocityY: runner.velocityY,
   };
 }
+
+// One complete stride, measured in world pixels. A planted hoof travels
+// backward in puppet space at exactly the same speed as the path.
+export const STRIDE_LENGTH = 105;
+const LEGS = {
+  farHind: { hip: 126, front: false, near: false, delay: 0, tuck: -10 },
+  nearHind: { hip: 105, front: false, near: true, delay: .14, tuck: -23 },
+  farFore: { hip: 192, front: true, near: false, delay: .34, tuck: 13 },
+  nearFore: { hip: 175, front: true, near: true, delay: .48, tuck: 4 },
+} as const;
+export type Leg = keyof typeof LEGS;
+
+export function hoofTarget(leg: Leg, stride: number, air: number) {
+  const { hip, front, near, delay, tuck } = LEGS[leg];
+  const phase = (stride + 1 - delay) % 1;
+  const contact = .34;
+  const swing = Math.max(0, (phase - contact) / (1 - contact));
+  const lift = Math.sin(Math.PI * swing) ** 2;
+  const travel = (contact / 2 - phase + swing * swing * (3 - 2 * swing)) * STRIDE_LENGTH / PUPPET_BASE_SCALE;
+  const ground = BODY_ORIGIN.y * PUPPET_DIMENSIONS.height - (near ? 0 : 5);
+  return {
+    hip, front, near,
+    x: hip + (front ? 6 : -6) + travel * (1 - air) + tuck * air,
+    y: ground - lift * (front ? 22 : 17) * (1 - air) - (front ? 19 : 11) * air,
+    flex: lift * (1 - air) + air,
+  };
+}

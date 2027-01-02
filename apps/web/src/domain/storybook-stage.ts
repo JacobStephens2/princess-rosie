@@ -34,7 +34,8 @@ export function layoutStorybookStage(display: VisibleDisplay): StorybookStageLay
     height,
     cameraZoom,
     visibleWorldWidth,
-    followOffsetX: visibleWorldWidth * (STELLA_VIEW_X / WORLD_WIDTH - 0.5),
+    // Leave room behind the saddle for the tail and the extended hind legs.
+    followOffsetX: (mode === "portrait-window" ? 150 : STELLA_VIEW_X) - visibleWorldWidth / 2,
   };
 }
 
