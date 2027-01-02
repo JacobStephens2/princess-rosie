@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import sharp from "sharp";
+import sharp, { type Metadata, type Sharp } from "sharp";
 import type { DerivativeEntry, DerivativeManifest, MediaManifest, PrepareOptions } from "./model";
 
 export const MAX_TEXTURE_WIDTH = 4095;
@@ -95,8 +95,8 @@ export async function prepareMedia(options: PrepareOptions): Promise<DerivativeM
 
   for (const entry of manifest.media) {
     const sourceFilePath = join(options.sourceRoot, entry.path);
-    let image: sharp.Sharp;
-    let metadata: sharp.Metadata;
+    let image: Sharp;
+    let metadata: Metadata;
     try {
       const fileStat = await stat(sourceFilePath);
       if (!fileStat.isFile()) {
